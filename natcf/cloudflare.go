@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/csbxd/natnet"
+	"github.com/csbxd/natpunch/natnet"
 )
 
 const defaultAPIBase = "https://api.cloudflare.com/client/v4"

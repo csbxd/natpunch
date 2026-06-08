@@ -7,7 +7,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/csbxd/natnet"
+	"github.com/csbxd/natpunch/natnet"
 )
 
 type Config struct {

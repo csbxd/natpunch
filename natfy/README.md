@@ -1,6 +1,6 @@
 # natfy
 
-Fastly publisher for `github.com/csbxd/natnet`.
+Fastly publisher for `github.com/csbxd/natpunch/natnet`.
 
 `Client` implements `natnet.Syncer`. When the public address changes it checks
 the active service version backend, skips work if the backend already matches,

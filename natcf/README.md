@@ -1,6 +1,6 @@
 # natcf
 
-Cloudflare publisher for `github.com/csbxd/natnet`.
+Cloudflare publisher for `github.com/csbxd/natpunch/natnet`.
 
 `Client` implements `natnet.Syncer`. It updates the Cloudflare origin rule port
 and overwrites the configured DNS record when the public address changes.

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/csbxd/natnet"
+	"github.com/csbxd/natpunch/natnet"
 )
 
 const (

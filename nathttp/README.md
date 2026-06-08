@@ -1,6 +1,6 @@
 # nathttp
 
-HTTP helpers for `github.com/csbxd/natnet`.
+HTTP helpers for `github.com/csbxd/natpunch/natnet`.
 
 `nathttp` opens the listener with socket reuse before bind, starts a `natnet`
 runner on the actual listener port, and ties both lifetimes to the supplied

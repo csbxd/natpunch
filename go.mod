@@ -1,4 +1,4 @@
-module github.com/csbxd/natnet
+module github.com/csbxd/natpunch
 
 go 1.25
 

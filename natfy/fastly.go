@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/csbxd/natnet"
+	"github.com/csbxd/natpunch/natnet"
 )
 
 const defaultAPIBase = "https://api.fastly.com"
