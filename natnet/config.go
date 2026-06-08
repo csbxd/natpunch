@@ -19,6 +19,17 @@ func (f SyncFunc) Sync(ctx context.Context, addr Addr) error {
 	return f(ctx, addr)
 }
 
+type Syncers []Syncer
+
+func (s Syncers) Sync(ctx context.Context, addr Addr) error {
+	for i := range s {
+		if err := s[i].Sync(ctx, addr); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type TCPKeepAlive struct {
 	Idle     time.Duration
 	Interval time.Duration

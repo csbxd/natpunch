@@ -30,5 +30,7 @@ Public addresses are represented as `netip.AddrPort`. The STUN client uses
 fixed stack buffers for binding requests and responses; keepalive requests use
 a fixed request buffer and one read buffer per connection.
 
+Use `natnet.Syncers{cf, fy}` to publish the same address to multiple targets.
+
 `Config` is copied by value at `Start`. Slice fields are not copied; do not
 mutate them while the runner is active.
