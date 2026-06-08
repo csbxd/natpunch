@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,9 +13,10 @@ type Runner struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	mu  sync.Mutex
-	err error
+	err atomic.Pointer[error]
 }
+
+var noErr error
 
 func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err := normalizeConfig(&cfg); err != nil {
@@ -26,6 +28,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
+	r.err.Store(&noErr)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -51,21 +54,14 @@ func (r *Runner) Close() error {
 
 func (r *Runner) Wait() error {
 	<-r.done
-	r.mu.Lock()
-	err := r.err
-	r.mu.Unlock()
-	return err
+	return *r.err.Load()
 }
 
 func (r *Runner) setErr(err error) {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return
 	}
-	r.mu.Lock()
-	if r.err == nil {
-		r.err = err
-	}
-	r.mu.Unlock()
+	r.err.CompareAndSwap(&noErr, &err)
 }
 
 func runProbe(ctx context.Context, cfg Config) error {
