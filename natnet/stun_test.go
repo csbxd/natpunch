@@ -62,6 +62,27 @@ func TestMappedAddressFallback(t *testing.T) {
 	}
 }
 
+func TestParseXORMappedAddressIPv4NoAlloc(t *testing.T) {
+	var txid [stunTxIDSize]byte
+	for i := range txid {
+		txid[i] = byte(i + 1)
+	}
+	body := makeXORAddressAttr(netip.MustParseAddrPort("127.0.0.1:8080"), txid)
+
+	allocs := testing.AllocsPerRun(1000, func() {
+		addr, err := parseMappedAddress(body, txid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if addr.Port() != 8080 {
+			t.Fatal(addr)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("allocs=%v; want 0", allocs)
+	}
+}
+
 func TestByteEq(t *testing.T) {
 	if !byteEq([]byte("abc"), []byte("abc")) {
 		t.Fatal("equal slices reported different")
