@@ -54,7 +54,53 @@ func TestRunnerSyncsAndCloses(t *testing.T) {
 	}
 }
 
-func TestRunnerSkipsUnchangedAddr(t *testing.T) {
+func TestRunnerSwitchesSTUNServerWithoutSleep(t *testing.T) {
+	badLn, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	badAddr := badLn.Addr().String()
+	badLn.Close()
+
+	stunLn, stunAddr := startSTUNServer(t, netip.MustParseAddrPort("203.0.113.10:26658"))
+	defer stunLn.Close()
+
+	httpLn, httpAddr := startHTTPServer(t)
+	defer httpLn.Close()
+
+	got := make(chan Addr, 1)
+	r, err := Start(context.Background(), Config{
+		LocalAddr:         &net.TCPAddr{IP: net.IPv4zero, Port: 0},
+		STUNServers:       []string{badAddr, stunAddr},
+		KeepAliveHosts:    []string{httpAddr},
+		Timeout:           100 * time.Millisecond,
+		ProbeInterval:     time.Second,
+		KeepAliveInterval: time.Second,
+		MaxErrors:         1,
+		Syncer: SyncFunc(func(ctx context.Context, addr Addr) error {
+			select {
+			case got <- addr:
+			default:
+			}
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	select {
+	case addr := <-got:
+		if addr.String() != "203.0.113.10:26658" {
+			t.Fatalf("got %s", addr)
+		}
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("timeout waiting for sync")
+	}
+}
+
+func TestRunnerSyncsEveryProbe(t *testing.T) {
 	stunLn, stunAddr := startSTUNServer(t, netip.MustParseAddrPort("203.0.113.8:26657"))
 	defer stunLn.Close()
 
@@ -80,15 +126,15 @@ func TestRunnerSkipsUnchangedAddr(t *testing.T) {
 	}
 	defer r.Close()
 
-	deadline := time.Now().Add(150 * time.Millisecond)
+	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
-		if calls.Load() > 0 {
+		if calls.Load() >= 2 {
 			break
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if calls.Load() != 1 {
-		t.Fatalf("sync calls = %d; want 1", calls.Load())
+	if calls.Load() < 2 {
+		t.Fatalf("sync calls = %d; want at least 2", calls.Load())
 	}
 }
 

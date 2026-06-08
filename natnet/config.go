@@ -19,6 +19,10 @@ func (f SyncFunc) Sync(ctx context.Context, addr Addr) error {
 	return f(ctx, addr)
 }
 
+func syncNoop(ctx context.Context, addr Addr) error {
+	return nil
+}
+
 type Syncers []Syncer
 
 func (s Syncers) Sync(ctx context.Context, addr Addr) error {
@@ -116,6 +120,9 @@ func normalizeConfig(c *Config) error {
 	}
 	if c.MaxErrors == 0 {
 		c.MaxErrors = 3
+	}
+	if c.Syncer == nil {
+		c.Syncer = SyncFunc(syncNoop)
 	}
 	return nil
 }

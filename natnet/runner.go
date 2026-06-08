@@ -70,22 +70,18 @@ func (r *Runner) setErr(err error) {
 
 func runProbe(ctx context.Context, cfg Config) error {
 	var serverIdx uint
-	var last Addr
+	ticker := time.NewTicker(cfg.ProbeInterval)
+	defer ticker.Stop()
 	for {
-		err := runProbeConn(ctx, cfg, cfg.STUNServers[serverIdx%uint(len(cfg.STUNServers))], &last)
+		_ = runProbeConn(ctx, cfg, cfg.STUNServers[serverIdx%uint(len(cfg.STUNServers))], ticker)
 		if ctx.Err() != nil {
 			return ctx.Err()
-		}
-		if err != nil {
-			if err := sleepOrDone(ctx, cfg.ProbeInterval); err != nil {
-				return err
-			}
 		}
 		serverIdx++
 	}
 }
 
-func runProbeConn(ctx context.Context, cfg Config, server string, last *Addr) error {
+func runProbeConn(ctx context.Context, cfg Config, server string, ticker *time.Ticker) error {
 	conn, err := dialWithTimeout(ctx, cfg, server, false)
 	if err != nil {
 		return err
@@ -100,19 +96,11 @@ func runProbeConn(ctx context.Context, cfg Config, server string, last *Addr) er
 			errCnt++
 		} else {
 			errCnt = 0
-			if addr != *last {
-				if cfg.Syncer != nil {
-					if err := cfg.Syncer.Sync(ctx, addr); err != nil {
-						errCnt++
-					} else {
-						*last = addr
-					}
-				} else {
-					*last = addr
-				}
+			if err := cfg.Syncer.Sync(ctx, addr); err != nil {
+				errCnt++
 			}
 		}
-		if err := sleepOrDone(ctx, cfg.ProbeInterval); err != nil {
+		if err := waitTickOrDone(ctx, ticker); err != nil {
 			return err
 		}
 	}
@@ -128,9 +116,7 @@ func dialWithTimeout(ctx context.Context, cfg Config, address string, keepAlive 
 	return Dial(dialCtx, cfg.LocalAddr, cfg.Network, address)
 }
 
-func sleepOrDone(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
+func waitTickOrDone(ctx context.Context, t *time.Ticker) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

@@ -10,21 +10,18 @@ import (
 
 func runKeepAlive(ctx context.Context, cfg Config) error {
 	var serverIdx uint
+	ticker := time.NewTicker(cfg.KeepAliveInterval)
+	defer ticker.Stop()
 	for {
-		err := runKeepAliveConn(ctx, cfg, cfg.KeepAliveHosts[serverIdx%uint(len(cfg.KeepAliveHosts))])
+		_ = runKeepAliveConn(ctx, cfg, cfg.KeepAliveHosts[serverIdx%uint(len(cfg.KeepAliveHosts))], ticker)
 		if ctx.Err() != nil {
 			return ctx.Err()
-		}
-		if err != nil {
-			if err := sleepOrDone(ctx, cfg.KeepAliveInterval); err != nil {
-				return err
-			}
 		}
 		serverIdx++
 	}
 }
 
-func runKeepAliveConn(ctx context.Context, cfg Config, host string) error {
+func runKeepAliveConn(ctx context.Context, cfg Config, host string, ticker *time.Ticker) error {
 	conn, err := dialWithTimeout(ctx, cfg, host, true)
 	if err != nil {
 		return err
@@ -50,7 +47,7 @@ func runKeepAliveConn(ctx context.Context, cfg Config, host string) error {
 		} else {
 			errCnt = 0
 		}
-		if err := sleepOrDone(ctx, cfg.KeepAliveInterval); err != nil {
+		if err := waitTickOrDone(ctx, ticker); err != nil {
 			return err
 		}
 	}
