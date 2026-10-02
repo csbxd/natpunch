@@ -14,10 +14,17 @@ The pinned gVisor Go-module revision supports this module's Go 1.25 baseline.
 ## Requirements
 
 Requires a 64-bit Linux kernel with `BPF_NETFILTER` (Linux 6.4+), readable kernel
-BTF at `/sys/kernel/btf/vmlinux`, procfs, and `CAP_NET_RAW`, `CAP_NET_ADMIN` and
-`CAP_BPF`. Running as root supplies these capabilities on a normal host.
+BTF at `/sys/kernel/btf/vmlinux`, procfs, and `CAP_NET_RAW`, `CAP_NET_ADMIN`,
+`CAP_BPF` and `CAP_PERFMON` for this implementation.
 The relevant kernel options are `CONFIG_BPF_SYSCALL`, `CONFIG_NETFILTER_BPF_LINK`
 and `CONFIG_DEBUG_INFO_BTF`.
+
+The RST filter directly reads `skb->mark`. The upstream verifier requires
+`CAP_PERFMON` (or the broader `CAP_SYS_ADMIN`) for this kernel-structure access;
+checking only the permissions for the Netfilter program type misses this
+requirement. See [the verifier check](https://github.com/torvalds/linux/blob/v6.18/kernel/bpf/verifier.c#L6715-L6732).
+Successful tests with unrestricted root do not establish a minimum capability
+set. A service's effective capabilities still matter when it runs as UID 0.
 
 The package uses `bpf()` directly. It needs no `iptables`, `nft`, `tc`, `bpftool`,
 clang, libbpf or libnftnl, and does not depend on the kernel's `nf_tables` module.

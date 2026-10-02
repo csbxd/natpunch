@@ -29,7 +29,8 @@ import (
 
 // Dialer owns raw probe connections. Each connection owns a BPF Netfilter link
 // that suppresses kernel-generated resets for that connection's four-tuple.
-// DialContext requires CAP_NET_RAW, CAP_NET_ADMIN, CAP_BPF, BTF and BPF_NETFILTER.
+// DialContext requires CAP_NET_RAW, CAP_NET_ADMIN, CAP_BPF and CAP_PERFMON,
+// together with kernel BTF and BPF_NETFILTER support.
 // It never changes the application's sockets, routing tables, forwarding
 // settings or NAT rules.
 type Dialer struct {
