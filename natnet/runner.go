@@ -3,6 +3,7 @@ package natnet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -69,7 +70,10 @@ func runProbe(ctx context.Context, cfg Config) error {
 	ticker := time.NewTicker(cfg.ProbeInterval)
 	defer ticker.Stop()
 	for {
-		_ = runProbeConn(ctx, cfg, cfg.STUNServers[serverIdx%uint(len(cfg.STUNServers))], ticker)
+		server := cfg.STUNServers[serverIdx%uint(len(cfg.STUNServers))]
+		if err := runProbeConn(ctx, cfg, server, ticker); err != nil && ctx.Err() == nil && cfg.OnError != nil {
+			cfg.OnError(fmt.Errorf("STUN %s: %w", server, err))
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -83,29 +87,36 @@ func runProbeConn(ctx context.Context, cfg Config, server string, ticker *time.T
 		return err
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	client := NewSTUNClient(conn)
 	var errCnt int
+	var lastErr error
 	for errCnt <= cfg.MaxErrors {
 		addr, err := client.BindingRequest(cfg.Timeout)
+		if err == nil {
+			err = cfg.Syncer.Sync(ctx, addr)
+		}
 		if err != nil {
 			errCnt++
+			lastErr = err
 		} else {
 			errCnt = 0
-			if err := cfg.Syncer.Sync(ctx, addr); err != nil {
-				errCnt++
-			}
 		}
 		if err := waitTickOrDone(ctx, ticker); err != nil {
 			return err
 		}
 	}
-	return nil
+	return lastErr
 }
 
 func dialWithTimeout(ctx context.Context, cfg Config, address string, keepAlive bool) (net.Conn, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
+	if cfg.DialContext != nil {
+		return cfg.DialContext(dialCtx, cfg.Network, address)
+	}
 	if keepAlive {
 		return dialKeepAlive(dialCtx, cfg.LocalAddr, cfg.Network, address, cfg.TCPKeepAlive)
 	}

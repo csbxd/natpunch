@@ -2,6 +2,7 @@ package natnet
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"time"
@@ -54,6 +55,12 @@ type Config struct {
 	TCPKeepAlive      TCPKeepAlive
 
 	Syncer Syncer
+
+	// DialContext overrides the transport for probes and keepalives. The
+	// supplied dialer owns source-address selection and TCP socket options.
+	DialContext func(context.Context, string, string) (net.Conn, error)
+	// OnError reports retryable errors. Calls may be concurrent.
+	OnError func(error)
 }
 
 var defaultLocalAddr = net.TCPAddr{
@@ -123,6 +130,9 @@ func normalizeConfig(c *Config) error {
 	}
 	if c.Syncer == nil {
 		c.Syncer = SyncFunc(syncNoop)
+	}
+	if c.Timeout < 0 || c.ProbeInterval < 0 || c.KeepAliveInterval < 0 || c.MaxErrors < 0 {
+		return errors.New("timeouts, intervals, and MaxErrors must not be negative")
 	}
 	return nil
 }

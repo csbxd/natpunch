@@ -3,6 +3,7 @@ package natnet
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -211,5 +212,112 @@ func serveHTTP(conn net.Conn) {
 		if _, err := conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n")); err != nil {
 			return
 		}
+	}
+}
+
+func TestRunnerCloseInterruptsCustomTransport(t *testing.T) {
+	opened := make(chan net.Conn, 2)
+	r, err := Start(context.Background(), Config{
+		Timeout: time.Hour,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			local, peer := net.Pipe()
+			opened <- peer
+			return local, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for range 2 {
+		select {
+		case peer := <-opened:
+			defer peer.Close()
+		case <-time.After(time.Second):
+			t.Fatal("custom transport not called")
+		}
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- r.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Close did not interrupt blocked I/O")
+	}
+}
+
+func TestRunnerReportsDialErrors(t *testing.T) {
+	errWant := errors.New("offline")
+	reported := make(chan error, 10)
+	r, err := Start(context.Background(), Config{
+		STUNServers: []string{"stun:1"}, KeepAliveHosts: []string{"http:2"},
+		ProbeInterval: time.Hour, KeepAliveInterval: time.Hour,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return nil, errWant
+		},
+		OnError: func(err error) {
+			select {
+			case reported <- err:
+			default:
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for range 2 {
+		select {
+		case err := <-reported:
+			if !errors.Is(err, errWant) {
+				t.Fatal(err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing error callback")
+		}
+	}
+}
+
+func TestRunnerRejectsNegativeIntervals(t *testing.T) {
+	for _, cfg := range []Config{{Timeout: -1}, {ProbeInterval: -1}, {KeepAliveInterval: -1}, {MaxErrors: -1}} {
+		if r, err := Start(context.Background(), cfg); err == nil {
+			r.Close()
+			t.Fatalf("accepted invalid config: %+v", cfg)
+		}
+	}
+}
+
+func TestRunnerReportsRepeatedPublishErrors(t *testing.T) {
+	stun, addr := startSTUNServer(t, netip.MustParseAddrPort("203.0.113.9:26656"))
+	defer stun.Close()
+	http, host := startHTTPServer(t)
+	defer http.Close()
+	want := errors.New("publisher unavailable")
+	reported := make(chan error, 4)
+	r, err := Start(context.Background(), Config{
+		STUNServers: []string{addr}, KeepAliveHosts: []string{host}, MaxErrors: 1,
+		ProbeInterval: time.Millisecond, KeepAliveInterval: time.Hour,
+		Syncer: SyncFunc(func(context.Context, Addr) error { return want }),
+		OnError: func(err error) {
+			select {
+			case reported <- err:
+			default:
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	select {
+	case err := <-reported:
+		if !errors.Is(err, want) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("repeated publisher errors were hidden")
 	}
 }

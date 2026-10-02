@@ -3,6 +3,7 @@ package natnet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"time"
@@ -13,7 +14,10 @@ func runKeepAlive(ctx context.Context, cfg Config) error {
 	ticker := time.NewTicker(cfg.KeepAliveInterval)
 	defer ticker.Stop()
 	for {
-		_ = runKeepAliveConn(ctx, cfg, cfg.KeepAliveHosts[serverIdx%uint(len(cfg.KeepAliveHosts))], ticker)
+		host := cfg.KeepAliveHosts[serverIdx%uint(len(cfg.KeepAliveHosts))]
+		if err := runKeepAliveConn(ctx, cfg, host, ticker); err != nil && ctx.Err() == nil && cfg.OnError != nil {
+			cfg.OnError(fmt.Errorf("keepalive %s: %w", host, err))
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -27,6 +31,8 @@ func runKeepAliveConn(ctx context.Context, cfg Config, host string, ticker *time
 		return err
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	var req [512]byte
 	const reqPrefix = "HEAD / HTTP/1.1\r\nHost: "
@@ -41,9 +47,11 @@ func runKeepAliveConn(ctx context.Context, cfg Config, host string, ticker *time
 
 	var buf [1024]byte
 	var errCnt int
+	var lastErr error
 	for errCnt <= cfg.MaxErrors {
 		if err := httpKeepAlive(conn, b, buf[:], cfg.Timeout); err != nil {
 			errCnt++
+			lastErr = err
 		} else {
 			errCnt = 0
 		}
@@ -51,7 +59,7 @@ func runKeepAliveConn(ctx context.Context, cfg Config, host string, ticker *time
 			return err
 		}
 	}
-	return nil
+	return lastErr
 }
 
 func httpKeepAlive(conn net.Conn, req, buf []byte, timeout time.Duration) error {

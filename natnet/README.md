@@ -32,5 +32,11 @@ a fixed request buffer and one read buffer per connection.
 
 Use `natnet.Syncers{cf, fy}` to publish the same address to multiple targets.
 
+For an unmodified application that already owns its port, use
+[`natraw`](../natraw/README.md) and set `Config.DialContext` to its dialer.
+Custom dialers own source selection and TCP socket options. `OnError` optionally
+reports retryable probe/keepalive failures and may be called concurrently.
+Cancellation closes active connections so blocked I/O does not delay shutdown.
+
 `Config` is copied by value at `Start`. Slice fields are not copied; do not
 mutate them while the runner is active.
