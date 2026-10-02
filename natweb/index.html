@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>打洞管理</title>
+  <style>
+    :root { color-scheme: light; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #172330; background: #f4f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1180px, 100%); margin: 0 auto; padding: 32px 24px 64px; }
+    h1 { margin: 0; font-size: 27px; }
+    h2 { margin: 0; font-size: 19px; }
+    p { margin: 8px 0; }
+    .muted, .hint { color: #596575; }
+    .hint { font-size: 13px; }
+    .panel { margin-top: 22px; padding: 22px; background: #fff; border: 1px solid #dce2e8; border-radius: 10px; }
+    .notice { margin-top: 16px; padding: 10px 14px; border-radius: 6px; background: #eaf1f9; }
+    .warning { color: #70410b; background: #fff3d7; }
+    .error { color: #a12222; }
+    .feedback { min-height: 24px; margin-top: 10px; overflow-wrap: anywhere; }
+    .form-grid { display: grid; grid-template-columns: 1.2fr 1.2fr .7fr auto; gap: 16px; align-items: end; margin-top: 16px; }
+    label { display: block; font-weight: 600; }
+    label small { font-weight: normal; color: #596575; }
+    input { width: 100%; height: 40px; margin-top: 6px; padding: 7px 10px; border: 1px solid #aeb9c5; border-radius: 5px; font: inherit; background: #fff; }
+    input[aria-invalid="true"] { border-color: #b32b2b; }
+    button { min-height: 36px; padding: 6px 12px; border: 1px solid #aeb9c5; border-radius: 5px; background: #fff; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+    button:hover:not(:disabled) { background: #edf2f7; }
+    button:disabled { cursor: default; opacity: .5; }
+    button.primary { min-height: 40px; color: #fff; background: #1766b4; border-color: #1766b4; }
+    button.primary:hover:not(:disabled) { background: #115493; }
+    button.danger { color: #a12222; }
+    :focus-visible { outline: 3px solid #75aef1; outline-offset: 3px; }
+    .section-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .table-wrap { margin-top: 14px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { font-size: 13px; font-weight: 600; color: #596575; }
+    th, td { padding: 14px 10px; vertical-align: top; border-bottom: 1px solid #e4e8ee; }
+    th:first-child, td:first-child { padding-left: 0; }
+    th:last-child, td:last-child { padding-right: 0; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .task-name { max-width: 240px; font-weight: 600; overflow-wrap: anywhere; }
+    .address { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .source { margin-top: 3px; }
+    .status { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 13px; white-space: nowrap; background: #edf0f4; }
+    .status-running { background: #e4f4ea; color: #1c673c; }
+    .status-starting { background: #eaf1fb; color: #185a9b; }
+    .status-error { background: #fff0e5; color: #924300; }
+    .task-error { max-width: 270px; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .copy { margin-top: 6px; min-height: 30px; padding: 2px 9px; font-size: 13px; }
+    .time { white-space: nowrap; font-size: 13px; }
+    .empty { padding: 30px 0; text-align: center; color: #596575; }
+    #connection button { margin-left: 10px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 900px) { .form-grid { grid-template-columns: 1fr 1fr; } .form-grid button { width: 100%; } }
+    @media (max-width: 680px) {
+      main { padding: 22px 14px 40px; }
+      .panel { padding: 16px; }
+      .form-grid { grid-template-columns: 1fr; gap: 12px; }
+      .table-wrap { overflow: visible; }
+      table, tbody, tr, td { display: block; }
+      thead { display: none; }
+      tbody tr { padding: 16px 0; border-bottom: 1px solid #dce2e8; }
+      tbody tr:last-child { border-bottom: 0; }
+      td, td:first-child, td:last-child { padding: 5px 0; border: 0; }
+      td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; color: #596575; }
+      .task-name, .task-error { max-width: none; }
+      .actions { margin-top: 5px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>打洞管理</h1>
+    <p class="muted">为本机 TCP 服务创建公网映射，并持续探测和保活。</p>
+  </header>
+  <div id="storage" class="notice" role="status">正在读取保存方式…</div>
+  <div id="connection" class="notice warning" role="status" hidden>
+    <span id="connection-message"></span><button id="retry-load" type="button">重新连接</button>
+  </div>
+
+  <section class="panel" aria-labelledby="create-title">
+    <h2 id="create-title">创建打洞</h2>
+    <form id="create-form" novalidate>
+      <div class="form-grid">
+        <label for="name">名称 <small>可选</small><input id="name" name="name" maxlength="80" placeholder="例如：节点服务" autocomplete="off"></label>
+        <label for="source-ip">本地源 IPv4 <small>可选</small><input id="source-ip" name="ip" placeholder="0.0.0.0（自动选择）" inputmode="decimal" autocomplete="off" aria-describedby="source-help"></label>
+        <label for="source-port">本地端口<input id="source-port" name="port" value="26656" inputmode="numeric" autocomplete="off" required aria-describedby="source-help"></label>
+        <button id="create-button" class="primary" type="submit">创建并启动</button>
+      </div>
+      <p id="source-help" class="hint">端口填写业务服务监听的端口。源 IP 留空时按路由选择；填写时应使用管理服务所在机器的 IPv4 地址。公网端口由 NAT 分配。</p>
+      <p id="form-message" class="feedback" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="tasks-title">
+    <div class="section-title"><h2 id="tasks-title">打洞任务 <span id="task-count" class="muted"></span></h2><span class="hint">每 2 秒刷新</span></div>
+    <p class="hint">“已获取映射”表示 STUN 探测成功，外网是否可连接仍需实际验证。停止任务会结束保活；删除任务还会移除配置。</p>
+    <p id="action-message" class="feedback" role="status" aria-live="polite"></p>
+    <p id="empty" class="empty">正在加载任务…</p>
+    <div id="table-wrap" class="table-wrap" hidden>
+      <table>
+        <thead><tr><th scope="col">名称 / 本地地址</th><th scope="col">状态</th><th scope="col">最近一次公网映射</th><th scope="col">最近成功</th><th scope="col">操作</th></tr></thead>
+        <tbody id="task-list"></tbody>
+      </table>
+    </div>
+  </section>
+  <noscript><p class="notice warning">此管理页需要启用 JavaScript。</p></noscript>
+</main>
+
+<template id="task-template">
+  <tr>
+    <td data-label="名称 / 本地地址"><div class="task-name"></div><div class="source address muted"></div></td>
+    <td data-label="状态"><span class="status"></span><div class="task-error error" hidden></div></td>
+    <td data-label="最近一次公网映射"><div class="public-address address"></div><button class="copy" type="button">复制地址</button></td>
+    <td data-label="最近成功"><time class="time muted"></time></td>
+    <td data-label="操作"><div class="actions"><button class="start" type="button">启动</button><button class="stop" type="button">停止</button><button class="delete danger" type="button">删除</button></div></td>
+  </tr>
+</template>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const rows = new Map();
+  const busy = new Set();
+  let pending = 0;
+  let revision = 0;
+  let loading = false;
+  let loaded = false;
+  let creating = false;
+  let messageTimer;
+
+  async function api(path, options = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers }, cache: 'no-store', signal: controller.signal });
+      if (response.status === 204) return null;
+      let data;
+      try { data = await response.json(); } catch (error) {
+        if (controller.signal.aborted) throw error;
+        throw new Error(`服务返回了无效响应（HTTP ${response.status}）`);
+      }
+      if (!response.ok) throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
+      return data;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('请求超时，请刷新确认任务状态');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function message(element, text, error = false) {
+    element.textContent = text;
+    element.classList.toggle('error', error);
+  }
+
+  function actionMessage(text, error = false) {
+    clearTimeout(messageTimer);
+    message($('action-message'), text, error);
+    if (!error) messageTimer = setTimeout(() => message($('action-message'), ''), 6000);
+  }
+
+  async function copyAddress(value) {
+    try {
+      if (!navigator.clipboard || !window.isSecureContext) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(value);
+      actionMessage(`已复制 ${value}`);
+    } catch (_) {
+      // HTTP on a LAN may not have Clipboard API permission. Let the user copy manually.
+      window.prompt('复制下面的公网地址：', value);
+    }
+  }
+
+  function makeRow(task) {
+    const element = $('task-template').content.firstElementChild.cloneNode(true);
+    const row = { element, task };
+    for (const key of ['task-name', 'source', 'status', 'task-error', 'public-address', 'copy', 'time', 'start', 'stop', 'delete']) {
+      row[key] = element.querySelector('.' + key);
+    }
+    row.copy.addEventListener('click', () => copyAddress(row.task.public_address));
+    row.start.addEventListener('click', () => mutate(row, 'start'));
+    row.stop.addEventListener('click', () => mutate(row, 'stop'));
+    row.delete.addEventListener('click', () => {
+      if (window.confirm(`删除“${row.task.name || row.task.local}”？\n这会停止保活并移除任务配置。`)) mutate(row, 'delete');
+    });
+    rows.set(task.id, row);
+    $('task-list').append(element);
+    return row;
+  }
+
+  function updateRow(row, task) {
+    row.task = task;
+    const working = busy.has(task.id);
+    const statusLabels = { starting: '探测中', running: '已获取映射', error: '探测异常', stopped: '已停止' };
+    const status = Object.hasOwn(statusLabels, task.status) ? task.status : 'starting';
+    row['task-name'].textContent = task.name || '未命名任务';
+    row.source.textContent = task.local;
+    row.status.textContent = statusLabels[status];
+    row.status.className = 'status status-' + status;
+    row['task-error'].textContent = task.last_error || '';
+    row['task-error'].hidden = !task.last_error;
+    row['public-address'].textContent = task.public_address || '尚未获取';
+    row.copy.hidden = !task.public_address;
+    const date = task.last_success ? new Date(task.last_success) : null;
+    const validDate = date && Number.isFinite(date.getTime());
+    row.time.textContent = validDate ? date.toLocaleString('zh-CN', { hour12: false }) : '—';
+    row.time.dateTime = validDate ? date.toISOString() : '';
+    row.start.hidden = task.enabled && status !== 'error';
+    row.start.textContent = task.enabled && status === 'error' ? '重试' : '启动';
+    row.stop.hidden = !task.enabled;
+    row.start.disabled = working;
+    row.stop.disabled = working;
+    row.delete.disabled = working;
+    row.element.setAttribute('aria-busy', String(working));
+  }
+
+  function render(data) {
+    $('storage').textContent = data.storage === 'file'
+      ? '文件保存：任务配置会保留，重启后自动恢复已启用的任务。'
+      : '内存保存：重启程序后任务配置会丢失。需要持久保存时，请在启动程序时指定配置文件。';
+    const ids = new Set(data.tasks.map((task) => task.id));
+    for (const [id, row] of rows) {
+      if (!ids.has(id)) { row.element.remove(); rows.delete(id); }
+    }
+    for (const task of data.tasks) updateRow(rows.get(task.id) || makeRow(task), task);
+    $('task-count').textContent = `（${data.tasks.length}）`;
+    $('empty').hidden = data.tasks.length > 0;
+    $('empty').textContent = '暂无任务。填写上方本地端口，创建第一个打洞任务。';
+    $('table-wrap').hidden = data.tasks.length === 0;
+  }
+
+  async function refresh() {
+    if (loading || pending > 0) return;
+    loading = true;
+    $('retry-load').disabled = true;
+    const version = revision;
+    try {
+      const data = await api('/api/tasks');
+      if (version !== revision) return;
+      render(data);
+      loaded = true;
+      $('connection').hidden = true;
+    } catch (error) {
+      if (version !== revision) return;
+      $('connection-message').textContent = `无法更新任务：${error.message}。${loaded ? '当前显示的是上次获取的数据。' : '请检查管理服务是否正在运行。'}`;
+      $('connection').hidden = false;
+      if (!loaded) $('empty').textContent = '暂时无法加载任务，连接恢复后会自动更新。';
+    } finally {
+      loading = false;
+      $('retry-load').disabled = false;
+      if (version !== revision && pending === 0) refresh();
+    }
+  }
+
+  async function mutate(row, action) {
+    const task = row.task;
+    if (busy.has(task.id)) return;
+    busy.add(task.id);
+    pending++;
+    revision++;
+    updateRow(row, task);
+    const label = action === 'delete' ? '删除' : action === 'stop' ? '停止' : '启动';
+    actionMessage(`正在${label}“${task.name || task.local}”…`);
+    try {
+      const path = '/api/tasks/' + encodeURIComponent(task.id);
+      await api(action === 'delete' ? path : path + '/' + action, { method: action === 'delete' ? 'DELETE' : 'POST' });
+      actionMessage(action === 'start' ? `“${task.name || task.local}”已开始探测，结果见任务状态。` : `已${label}“${task.name || task.local}”。`);
+    } catch (error) {
+      actionMessage(`${label}失败：${error.message}`, true);
+    } finally {
+      busy.delete(task.id);
+      pending--;
+      updateRow(row, row.task);
+      await refresh();
+    }
+  }
+
+  function validIPv4(value) {
+    const parts = value.split('.');
+    return parts.length === 4 && parts.every((part) => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+  }
+
+  $('create-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (creating) return;
+    const ip = $('source-ip').value.trim() || '0.0.0.0';
+    const port = $('source-port').value.trim();
+    const ipOK = validIPv4(ip);
+    const portOK = /^[0-9]+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+    $('source-ip').setAttribute('aria-invalid', String(!ipOK));
+    $('source-port').setAttribute('aria-invalid', String(!portOK));
+    if (!ipOK || !portOK) {
+      message($('form-message'), !ipOK ? '请填写有效的本地 IPv4 地址，或留空让系统选择。' : '端口必须是 1 至 65535 的整数。', true);
+      (!ipOK ? $('source-ip') : $('source-port')).focus();
+      return;
+    }
+    creating = true;
+    pending++;
+    revision++;
+    $('create-button').disabled = true;
+    $('create-button').textContent = '正在创建…';
+    message($('form-message'), '正在创建任务…');
+    try {
+      await api('/api/tasks', { method: 'POST', body: JSON.stringify({ name: $('name').value.trim(), local: `${ip}:${Number(port)}` }) });
+      message($('form-message'), `已创建 ${ip}:${Number(port)}，探测结果见下方任务状态。`);
+    } catch (error) {
+      message($('form-message'), `创建失败：${error.message}`, true);
+    } finally {
+      creating = false;
+      pending--;
+      $('create-button').disabled = false;
+      $('create-button').textContent = '创建并启动';
+      await refresh();
+    }
+  });
+  for (const id of ['source-ip', 'source-port']) $(id).addEventListener('input', () => $(id).removeAttribute('aria-invalid'));
+  $('retry-load').addEventListener('click', refresh);
+  window.addEventListener('focus', refresh);
+  setInterval(refresh, 2000);
+  refresh();
+</script>
+</body>
+</html>
