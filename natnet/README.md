@@ -40,3 +40,41 @@ Cancellation closes active connections so blocked I/O does not delay shutdown.
 
 `Config` is copied by value at `Start`. Slice fields are not copied; do not
 mutate them while the runner is active.
+
+## Verified TCP listeners
+
+Use a primary TCP listener with address and port reuse enabled. Wrapping it
+starts STUN and HTTP keepalive immediately. Connections stay in the kernel
+backlog until the first `Accept` or an explicit `ln.EnablePublish(syncer)`
+before serving.
+
+```go
+primary, err := natnet.Listen(ctx, "tcp", ":6680")
+if err != nil {
+	return err
+}
+ln, err := natnet.WrapListener(ctx, primary, natnet.PunchConfig{
+	Config: natnet.Config{Syncer: syncer},
+})
+if err != nil {
+	primary.Close()
+	return err
+}
+defer ln.Close()
+// Initialize services while the mapping stays warm.
+return server.Serve(ln)
+```
+
+The listener dials the latest STUN endpoint from an ephemeral IPv4 port.
+Publication requires a random nonce round trip confirmed by the active socket
+in this process. This requires NAT loopback (hairpinning). A changed mapping
+triggers immediate verification. Unchanged mappings are checked again after
+five minutes on a STUN update.
+
+After three failed attempts (three seconds each), the runner moves to the next
+available even port on the same host. The pool spans 32 candidates, wraps to
+20000 below the Linux ephemeral range at 32768, and backs off for five seconds
+before retrying the primary. Both ports feed the same `Accept` stream.
+`Addr` stays on the primary. `Close` or context cancellation stops the runner
+and closes both listeners. Set `ListenContext` for custom fallback socket
+options, and `ProbeDialContext` to override the inbound-check dialer.
